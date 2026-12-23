@@ -1,0 +1,332 @@
+<!--
+===========================================================================
+  [프로그램명] 점검 및 공사이행 기한 계산기
+  [최초제작]   jh (2026-12-23)
+
+  [항목별 기한 산정 세부 규칙]
+  1. 기준일 (점검일 / 제출일)
+     - 달력 날짜 클릭 또는 상단 날짜 입력칸에서 선택 (초기화 버튼 클릭 시 오늘 날짜로 복귀)
+
+  2. 1. 점검보고서 제출일 (파랑)
+     - 기산일 : 기준일 다음 날(익일)부터 기산
+     - 기간   : 토·일요일 및 대한민국 법정공휴일(대체공휴일 포함)을 제외한 영업일 15일째
+
+  3. 2. 공사이행조치 10일 & 2-1. 공사이행완료 10일 (초록 세트)
+     - 이행조치10 : 기준일 당일 포함, 주말·공휴일 구분 없이 달력일 10일째 (휴일 순연 없음)
+     - 이행완료10 : 이행조치 10일 마감일의 다음 날부터 기산, 주말·공휴일 제외 영업일 10일째
+
+  4. 3. 공사이행조치 20일 & 3-1. 공사이행완료 20일 (주황 세트)
+     - 이행조치20 : 기준일 당일 포함, 주말·공휴일 구분 없이 달력일 20일째 (휴일 순연 없음)
+     - 이행완료20 : 이행조치 20일 마감일의 다음 날부터 기산, 주말·공휴일 제외 영업일 10일째
+
+  [달력 표시 방식]
+  - 기준일부터 최종 마감일(3-1. 공사이행완료 20일)까지 2개월 안에 모두 포함되면 달력 2개 표시,
+    3개월째까지 넘어가면 3번째 달력이 자동으로 표시됨
+
+  [공휴일 데이터 처리 방식]
+  - 인터넷 연결 시 : 공개 한국 공휴일 JSON 서버(holidays.hyunbin.page)에서 연도별 공휴일 자동 수신
+  - 오프라인/차단 시 : 코드 하단 FH(고정 양력 공휴일) 및 SH(2026~2027 음력·대체공휴일) 내장 데이터로 자동 전환
+===========================================================================
+-->
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>점검 및 공사이행 기한 계산기</title>
+<style>
+*{box-sizing:border-box;font-family:'Pretendard',-apple-system,sans-serif}
+body{background:#f5f6f8;display:flex;justify-content:center;padding:24px 14px 60px;margin:0;color:#1e293b}
+.wrap{display:flex;flex-wrap:wrap;gap:16px;width:100%;max-width:960px;justify-content:center;align-items:flex-start}
+.panel{background:#fff;padding:20px 20px 26px;border-radius:10px;border:1px solid #e2e8f0;flex:1;min-width:340px;max-width:470px}
+h1{font-size:17.5px;margin:0 0 14px;color:#0f172a;text-align:center;font-weight:700}
+.base{background:#f8fafc;padding:12px 14px;border-radius:8px;margin-bottom:12px;border:1px solid #cbd5e1}
+.base-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
+.base label{font-size:12.5px;font-weight:700;color:#334155}
+.sync{font-size:10.5px;color:#059669;font-weight:600}
+input[type="date"]{padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14.5px;width:100%;font-weight:700;color:#b91c1c;background:#fff}
+.btns{display:flex;gap:8px;margin-bottom:14px}
+button{flex:1;padding:9px;background:#334155;color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer}
+button:hover{background:#1e293b}
+button.rst{background:#fff;color:#334155;border:1px solid #cbd5e1}
+button.rst:hover{background:#f1f5f9}
+.res-box{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:6px 12px}
+.item{padding:8px 4px;border-bottom:1px solid #f1f5f9;cursor:pointer}
+.item:hover{background:#f8fafc}
+.item:last-child{border-bottom:none}
+.item.sub-item{padding-left:14px;background:#fcfdfe}
+.top{display:flex;justify-content:space-between;align-items:center}
+.lbl{font-weight:600;font-size:13px;color:#1e293b;display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.dt{font-weight:700;font-size:13.5px;color:#0f172a}
+.dsc{font-size:10.5px;color:#64748b;margin-top:2px;padding-left:14px}
+.ch{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.ch button{flex:none;width:28px;height:26px;padding:0;background:#f1f5f9;color:#334155;font-size:12px}
+.ch button:hover{background:#e2e8f0}
+.ct{font-size:13.5px;font-weight:700;color:#0f172a}
+.cals-wrap{display:flex;flex-direction:column;gap:8px}
+.cal-block{border:1px solid #e2e8f0;border-radius:8px;padding:7px;background:#fff}
+.cal-sub{font-size:11.5px;font-weight:700;color:#475569;text-align:center;margin-bottom:5px}
+.cg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.wd{font-size:10px;font-weight:700;color:#64748b;padding-bottom:2px}
+.wd.sun{color:#dc2626}.wd.sat{color:#2563eb}
+.cell{min-height:40px;border-radius:5px;padding:2px 1px;font-size:11px;display:flex;flex-direction:column;align-items:center;border:1px solid #f1f5f9;background:#fff;cursor:pointer}
+.cell:hover{border-color:#94a3b8;background:#f8fafc}
+.cell.empty{border:none;background:transparent;cursor:default}
+.cell.sun .num,.cell.hol .num{color:#dc2626;font-weight:700}
+.cell.sat .num{color:#2563eb;font-weight:600}
+.cell.today{background:#fefce8;border:1.5px dashed #eab308}
+.cell.bday{background:#fee2e2;border:2px solid #dc2626;font-weight:700}
+.cell.tday{background:#f8fafc;border-color:#94a3b8;font-weight:700}
+.hn{font-size:8px;color:#dc2626;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;line-height:1.15}
+.td-lbl{font-size:8px;color:#a16207;font-weight:700;line-height:1.15}
+.bw{display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:2px;width:100%}
+.tag{display:inline-block;font-size:8px;color:#fff;padding:2px 3px;border-radius:3px;font-weight:600;line-height:1.2;white-space:nowrap;letter-spacing:-0.4px}
+.leg{margin-top:12px;padding:10px 4px 8px;border-top:1px solid #e2e8f0;display:flex;flex-wrap:wrap;gap:6px;font-size:10.5px;color:#475569;justify-content:center;align-items:center}
+.li{display:flex;align-items:center;gap:3px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- 좌측 패널: 기준일 입력 및 5개 기한 산정 결과 -->
+  <div class="panel">
+    <h1>점검 및 공사이행 기한 계산기</h1>
+    <div class="base">
+      <div class="base-top">
+        <label for="bd">기준일 (점검일 / 제출일)</label>
+        <span class="sync" id="syncSt">공휴일 확인중...</span>
+      </div>
+      <input type="date" id="bd" onchange="run()">
+    </div>
+    <div class="btns">
+      <button class="rst" onclick="resetToday()">초기화</button>
+      <button onclick="cp()">결과 복사</button>
+    </div>
+    <div class="res-box">
+      <div class="item" onclick="jmp('d1')">
+        <div class="top"><span class="lbl"><span class="dot" style="background:#2563eb"></span>1. 점검보고서 제출일</span><span class="dt" id="r1">-</span></div>
+        <div class="dsc">기준일 익일부터 주말·공휴일 제외 15일째</div>
+      </div>
+      <div class="item" onclick="jmp('d21')">
+        <div class="top"><span class="lbl"><span class="dot" style="background:#059669"></span>2. 공사이행조치 10일</span><span class="dt" id="r21" style="color:#059669">-</span></div>
+        <div class="dsc">기준일 당일 포함 · 주말·공휴일 포함 10일째</div>
+      </div>
+      <div class="item sub-item" onclick="jmp('d31')">
+        <div class="top"><span class="lbl"><span class="dot" style="background:#059669"></span>↳ 2-1. 공사이행완료 10일</span><span class="dt" id="r31" style="color:#059669">-</span></div>
+        <div class="dsc">이행조치 10일 익일부터 주말·공휴일 제외 10일째</div>
+      </div>
+      <div class="item" onclick="jmp('d22')">
+        <div class="top"><span class="lbl"><span class="dot" style="background:#d97706"></span>3. 공사이행조치 20일</span><span class="dt" id="r22" style="color:#d97706">-</span></div>
+        <div class="dsc">기준일 당일 포함 · 주말·공휴일 포함 20일째</div>
+      </div>
+      <div class="item sub-item" onclick="jmp('d32')">
+        <div class="top"><span class="lbl"><span class="dot" style="background:#d97706"></span>↳ 3-1. 공사이행완료 20일</span><span class="dt" id="r32" style="color:#d97706">-</span></div>
+        <div class="dsc">이행조치 20일 익일부터 주말·공휴일 제외 10일째</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 우측 패널: 가변(2개월 또는 3개월) 미니 달력 -->
+  <div class="panel">
+    <div class="ch">
+      <button onclick="mv(-1)">◀</button>
+      <div class="ct" id="ct">2026년 12월 ~ 2027년 1월</div>
+      <button onclick="mv(1)">▶</button>
+    </div>
+    <div class="cals-wrap">
+      <div class="cal-block">
+        <div class="cal-sub" id="st1"></div>
+        <div class="cg" id="cg1"></div>
+      </div>
+      <div class="cal-block">
+        <div class="cal-sub" id="st2"></div>
+        <div class="cg" id="cg2"></div>
+      </div>
+      <div class="cal-block" id="cb3" style="display:none">
+        <div class="cal-sub" id="st3"></div>
+        <div class="cg" id="cg3"></div>
+      </div>
+    </div>
+    <div class="leg">
+      <div class="li"><span class="tag" style="background:#dc2626">기준일</span></div>
+      <div class="li"><span class="tag" style="background:#2563eb">점검보고</span></div>
+      <div class="li"><span class="tag" style="background:#059669">이행조치10</span><span class="tag" style="background:#059669">이행완료10</span></div>
+      <div class="li"><span class="tag" style="background:#d97706">이행조치20</span><span class="tag" style="background:#d97706">이행완료20</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// 1. 매년 고정 양력 공휴일 (월-일)
+const FH={'01-01':'신정','03-01':'삼일절','05-05':'어린이날','06-06':'현충일','07-17':'제헌절','08-15':'광복절','10-03':'개천절','10-09':'한글날','12-25':'성탄절'};
+
+// 2. 오프라인 백업용 음력·대체·선거 공휴일 (임시공휴일 수동 추가 시 여기에 'YYYY-MM-DD':'휴일명' 추가)
+const SH={'2026-02-16':'설연휴','2026-02-17':'설날','2026-02-18':'설연휴','2026-03-02':'대체공휴일','2026-05-24':'부처님오신날','2026-05-25':'대체공휴일','2026-06-03':'지방선거','2026-08-17':'대체공휴일','2026-09-24':'추석연휴','2026-09-25':'추석','2026-09-26':'추석연휴','2026-10-05':'대체공휴일','2027-02-06':'설연휴','2027-02-07':'설날','2027-02-08':'설연휴','2027-02-09':'대체공휴일','2027-05-13':'부처님오신날','2027-07-19':'대체공휴일','2027-08-16':'대체공휴일','2027-09-14':'추석연휴','2027-09-15':'추석','2027-09-16':'추석연휴','2027-10-04':'대체공휴일','2027-10-11':'대체공휴일','2027-12-27':'대체공휴일'};
+
+const loadedYears={};
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const hol=d=>SH[ymd(d)]||FH[ymd(d).slice(5)]||null;
+const prs=s=>{const p=s.split('-').map(Number);return new Date(p[0],p[1]-1,p[2])};
+const ko=d=>ymd(d)+' ('+['일','월','화','수','목','금','토'][d.getDay()]+')';
+const off=d=>d.getDay()===0||d.getDay()===6||!!hol(d);
+
+// 영업일 계산 함수
+const bizNext=(b,n)=>{const c=new Date(b);let k=0;while(k<n){c.setDate(c.getDate()+1);if(!off(c))k++}return c};
+const cal=(b,n)=>{const c=new Date(b);c.setDate(c.getDate()+n-1);return c};
+
+const TODAY=ymd(new Date());
+let res={},vy=2026,vm=11,need3=false,txt='';
+
+// 외부 무료 한국 공휴일 JSON 서버에서 연도별 공휴일 자동 수신
+async function fetchYearHolidays(year){
+  if(loadedYears[year])return;
+  loadedYears[year]=true;
+  try{
+    const base='https://'+'holidays.'+'hyunbin.page/';
+    const r=await fetch(base+year+'.json');
+    if(!r.ok)throw new Error('offline');
+    const data=await r.json();
+    Object.keys(data).forEach(k=>{
+      const v=data[k];
+      SH[k]=Array.isArray(v)?v[0]:v;
+    });
+    document.getElementById('syncSt').textContent='공휴일 자동연동 완료';
+    document.getElementById('syncSt').style.color='#059669';
+  }catch(e){
+    document.getElementById('syncSt').textContent='기본 내장 데이터 사용중';
+    document.getElementById('syncSt').style.color='#64748b';
+  }
+}
+
+async function ensureYears(y){
+  await Promise.all([fetchYearHolidays(y),fetchYearHolidays(y+1)]);
+}
+
+function mk(tag,cls,text,bg){
+  const el=document.createElement(tag);
+  if(cls)el.className=cls;
+  if(text!==undefined)el.textContent=text;
+  if(bg)el.style.background=bg;
+  return el;
+}
+
+// 초기화 버튼: 오늘 날짜로 복귀
+function resetToday(){
+  document.getElementById('bd').value=ymd(new Date());
+  run(false);
+}
+
+// 달력 날짜 클릭 시 기준일 변경
+function pickDate(s,calIdx){
+  document.getElementById('bd').value=s;
+  const d=prs(s);
+  if(calIdx>=1 && d.getDate()>=12){
+    vy=d.getFullYear();
+    vm=d.getMonth();
+  }
+  run(true);
+}
+
+// 전체 기한 계산 및 화면/복사용 텍스트 갱신
+async function run(keepView){
+  const v=document.getElementById('bd').value;if(!v)return;
+  const b=prs(v);
+  if(!keepView){vy=b.getFullYear();vm=b.getMonth();}
+  await ensureYears(b.getFullYear());
+
+  const d1=bizNext(b,15);    // 1. 점검보고서 제출일 (익일부터 15영업일)
+  const d21=cal(b,10);       // 2. 공사이행조치 10일 (당일 포함 10달력일)
+  const d31=bizNext(d21,10); // 2-1. 공사이행완료 10일 (이행조치 10일 익일부터 10영업일)
+  const d22=cal(b,20);       // 3. 공사이행조치 20일 (당일 포함 20달력일)
+  const d32=bizNext(d22,10); // 3-1. 공사이행완료 20일 (이행조치 20일 익일부터 10영업일)
+
+  res={b:ymd(b),d1:ymd(d1),d21:ymd(d21),d31:ymd(d31),d22:ymd(d22),d32:ymd(d32)};
+  const t1=ko(d1),t21=ko(d21),t31=ko(d31),t22=ko(d22),t32=ko(d32);
+
+  document.getElementById('r1').textContent=t1;
+  document.getElementById('r21').textContent=t21;
+  document.getElementById('r31').textContent=t31;
+  document.getElementById('r22').textContent=t22;
+  document.getElementById('r32').textContent=t32;
+
+  // 2개월(기준월 + 다음월)을 벗어나는지 판별하여 3번째 달력 표시 여부 결정
+  const monthDiff=(d32.getFullYear()-vy)*12+(d32.getMonth()-vm);
+  need3=(monthDiff>=2);
+
+  txt=[
+    '[기한 산정 결과] 기준일: '+ko(b),
+    '1. 점검보고서 제출일: '+t1,
+    '2. 공사이행조치 10일: '+t21,
+    '  └ 2-1. 공사이행완료 10일: '+t31,
+    '3. 공사이행조치 20일: '+t22,
+    '  └ 3-1. 공사이행완료 20일: '+t32
+  ].join(String.fromCharCode(10));
+  drawAll();
+}
+
+// 개별 월 달력 렌더링
+function drawOne(y,m,titleId,gridId,calIdx){
+  document.getElementById(titleId).textContent=y+'년 '+(m+1)+'월';
+  const g=document.getElementById(gridId);g.textContent='';
+  ['일','월','화','수','목','금','토'].forEach((w,i)=>{
+    g.appendChild(mk('div','wd'+(i===0?' sun':i===6?' sat':''),w));
+  });
+  const f=new Date(y,m,1).getDay(),l=new Date(y,m+1,0).getDate();
+  for(let i=0;i<f;i++)g.appendChild(mk('div','cell empty'));
+  for(let d=1;d<=l;d++){
+    const dt=new Date(y,m,d),s=ymd(dt),h=hol(dt);
+    const targets=[res.d1,res.d21,res.d31,res.d22,res.d32];
+    const cl='cell'+(dt.getDay()===0?' sun':dt.getDay()===6?' sat':'')+(h?' hol':'')+(s===TODAY?' today':'')+(s===res.b?' bday':'')+(targets.includes(s)?' tday':'');
+    const c=mk('div',cl);
+    c.onclick=()=>pickDate(s,calIdx);
+    c.appendChild(mk('span','num',String(d)));
+    if(s===TODAY)c.appendChild(mk('span','td-lbl','오늘'));
+    if(h)c.appendChild(mk('span','hn',h));
+    const bw=mk('div','bw');
+    if(s===res.b)bw.appendChild(mk('span','tag','기준일','#dc2626'));
+    if(s===res.d1)bw.appendChild(mk('span','tag','점검보고','#2563eb'));
+    if(s===res.d21)bw.appendChild(mk('span','tag','이행조치10','#059669'));
+    if(s===res.d31)bw.appendChild(mk('span','tag','이행완료10','#059669'));
+    if(s===res.d22)bw.appendChild(mk('span','tag','이행조치20','#d97706'));
+    if(s===res.d32)bw.appendChild(mk('span','tag','이행완료20','#d97706'));
+    if(bw.childNodes.length)c.appendChild(bw);
+    g.appendChild(c);
+  }
+}
+
+function addMonths(y,m,add){
+  let ny=y,nm=m+add;
+  while(nm>11){nm-=12;ny++;}
+  while(nm<0){nm+=12;ny--;}
+  return [ny,nm];
+}
+
+// 2개월 또는 3개월 달력 자동 렌더링
+async function drawAll(){
+  await ensureYears(vy);
+  const [y2,m2]=addMonths(vy,vm,1);
+  const [y3,m3]=addMonths(vy,vm,2);
+  const cb3=document.getElementById('cb3');
+
+  drawOne(vy,vm,'st1','cg1',0);
+  drawOne(y2,m2,'st2','cg2',1);
+
+  if(need3){
+    cb3.style.display='block';
+    document.getElementById('ct').textContent=vy+'년 '+(vm+1)+'월 ~ '+y3+'년 '+(m3+1)+'월';
+    drawOne(y3,m3,'st3','cg3',2);
+  }else{
+    cb3.style.display='none';
+    document.getElementById('ct').textContent=vy+'년 '+(vm+1)+'월 ~ '+y2+'년 '+(m2+1)+'월';
+  }
+}
+
+function mv(n){vm+=n;if(vm<0){vm=11;vy--}else if(vm>11){vm=0;vy++}drawAll()}
+function jmp(k){if(!res[k])return;const d=prs(res[k]);vy=d.getFullYear();vm=d.getMonth();drawAll()}
+function cp(){navigator.clipboard.writeText(txt).then(()=>alert('복사되었습니다.'))}
+
+resetToday();
+</script>
+</body>
+</html>
+
